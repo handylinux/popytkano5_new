@@ -1,21 +1,16 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Modal, View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 import { resolveLoot } from '../logic/ammoLogic.js';
 import { resolveRandomLoot, supportedLootTags } from '../logic/RandomLootLogic.js';
 
-// Импортируем все данные для поиска полных характеристик предметов
-import allMeleeWeapons from '../../../../assets/Equipment/melee_weapons.json';
 import allWeaponsData from '../../../../assets/Equipment/weapons.json';
-import allHeavyWeapons from '../../../../assets/Equipment/heavy_weapons.json';
-import allEnergyWeapons from '../../../../assets/Equipment/energy_weapons.json';
 import allArmor from '../../../../assets/Equipment/armor.json';
 import allClothes from '../../../../assets/Equipment/Clothes.json';
 import allMisc from '../../../../assets/Equipment/miscellaneous.json';
-import allAmmoData from '../../../../assets/Equipment/ammoData.json';
+import allAmmoData from '../../../../assets/Equipment/ammo.json'; // Исправлен импорт
 import allChems from '../../../../assets/Equipment/chems.json';
 import weaponMods from '../../../../assets/Equipment/weapon_mods.json';
 
-// Утилиты для кода оружия и модификаций
 import {
   getWeaponByCode as getWeaponByCodeUtil,
   getModificationByCode,
@@ -24,15 +19,16 @@ import {
   getWeaponModifications,
 } from '../../WeaponsAndArmorScreen/weaponModificationUtils.js';
 
-// Безопасный match для возможных не-строковых значений
 const safeMatch = (value, regex) => (typeof value === 'string' ? value.match(regex) : null);
 
-const allWeapons = [...allMeleeWeapons, ...allWeaponsData, ...allHeavyWeapons, ...allEnergyWeapons];
-const getWeaponByCodeLocal = (code) => allWeapons.find(w => w.code === code);
+const allWeapons = [...allWeaponsData];
+const getWeaponByCodeLocal = (id) => allWeapons.find(w => w.id === id);
 const getWeaponById = (weaponId) => allWeaponsData.find(w => w.id === weaponId);
-const allArmorItems = allArmor.armor.flatMap(a => a.items);
-const allClothesItems = allClothes.clothes.flatMap(c => c.items);
-const allMiscItems = allMisc.miscellaneous.flatMap(category => category.items);
+const getModificationByIdLocal = (id) => weaponMods.find(m => m.id === id);
+const allArmorItems = allArmor.armor?.flatMap(a => a.items) || [];
+const allClothesItems = allClothes.clothes?.flatMap(c => c.items) || [];
+const allMiscItems = allMisc.miscellaneous?.flatMap(category => category.items) || [];
+const allAmmoItems = allAmmoData || []; // Исправлено: ammo.json уже содержит массив патронов
 
 const kitCategories = [
   { key: 'armor', title: 'Броня' },
@@ -42,7 +38,28 @@ const kitCategories = [
   { key: 'loot', title: 'Прочее' },
 ];
 
+class ErrorBoundary extends React.Component {
+  state = { hasError: false };
 
+  static getDerivedStateFromError(error) {
+    return { hasError: true };
+  }
+
+  componentDidCatch(error, errorInfo) {
+    console.error('[ErrorBoundary] Caught error:', error, errorInfo);
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <View style={{ padding: 20 }}>
+          <Text>Что-то пошло не так. Попробуйте снова или обратитесь к разработчику.</Text>
+        </View>
+      );
+    }
+    return this.props.children;
+  }
+}
 
 const EquipmentKitModal = ({ visible, onClose, equipmentKits, onSelectKit }) => {
   const [expandedKit, setExpandedKit] = useState(null);
@@ -50,7 +67,6 @@ const EquipmentKitModal = ({ visible, onClose, equipmentKits, onSelectKit }) => 
   const [calculatedKits, setCalculatedKits] = useState([]);
 
   useEffect(() => {
-    // Рассчитываем все случайные значения только один раз, когда модальное окно открывается
     if (visible && equipmentKits?.length > 0) {
       console.log('[EquipmentKitModal] open with kits:', equipmentKits?.map(k => k.name));
       console.log('[EquipmentKitModal] supportedLootTags:', supportedLootTags);
@@ -74,7 +90,6 @@ const EquipmentKitModal = ({ visible, onClose, equipmentKits, onSelectKit }) => 
                   const tagMatch = safeMatch(item.name, /<(\w+)>/);
                   if (tagMatch) {
                     const tag = (tagMatch[1] || '').toLowerCase();
-                    // СНАЧАЛА пробуем всегда как случайный лут (поддержит outcast даже если нет в supportedLootTags)
                     console.log('[EquipmentKitModal] Resolving loot formula:', { category: key, index: idx, name: item.name, tag });
                     const randLoot = resolveRandomLoot(item.name);
                     console.log('[EquipmentKitModal] Resolved loot result:', randLoot);
@@ -90,39 +105,46 @@ const EquipmentKitModal = ({ visible, onClose, equipmentKits, onSelectKit }) => 
                     }
                   }
                 }
-                // Построение отображаемого имени для фиксированного оружия, заданного по коду/модификациям
                 if (!item.resolved) {
-                  // Поддержка новой системы weaponId
                   if (item.weaponId) {
                     const weaponData = getWeaponById(item.weaponId);
                     if (weaponData) {
                       item.displayName = weaponData.Name;
                       if (!item.name) item.name = weaponData.Name;
                     }
+                    // Обрабатываем боеприпасы для fixed оружия
+                    if (item.ammunition) {
+                      const resolvedAmmo = resolveLoot(item.ammunition, { weaponId: item.weaponId });
+                      if (resolvedAmmo) {
+                        item.resolvedAmmunition = {
+                          ...resolvedAmmo,
+                          itemType: 'ammo'
+                        };
+                      }
+                    }
                   }
-                  
-                  let weaponCode = item.weaponCode || item.code || item.baseWeaponCode;
-                  const modsFromOption = item.modCodes || item.mods || null; // массив кодов
-                  const appliedModsMap = item.appliedMods || null; // {category: code}
-                  if (weaponCode) {
-                    const baseWeapon = getWeaponByCodeLocal(weaponCode);
+                  let weaponId = item.weaponCode || item.code || item.baseWeaponCode;
+                  const modsFromOption = item.modCodes || item.mods || null;
+                  const appliedModsMap = item.appliedMods || null;
+                  if (weaponId) {
+                    const baseWeapon = getWeaponByCodeLocal(weaponId);
                     if (baseWeapon) {
                       const modEntries = [];
                       if (Array.isArray(modsFromOption)) {
-                        modsFromOption.forEach(code => {
-                          const modData = getModificationByCode(code, 'light');
-                          if (modData) modEntries.push(modData);
+                        modsFromOption.forEach(id => {
+                          const modData = getModificationByIdLocal(id) || getModificationByCode(id, 'light');
+                          if (modData) modEntries.push({ ...modData, category: modData.Slot });
                         });
                       }
                       if (appliedModsMap && typeof appliedModsMap === 'object') {
-                        Object.values(appliedModsMap).forEach(code => {
-                          const modData = getModificationByCode(code, 'light');
-                          if (modData) modEntries.push(modData);
+                        Object.entries(appliedModsMap).forEach(([category, id]) => {
+                          const modData = getModificationByIdLocal(id) || getModificationByCode(id, 'light');
+                          if (modData) modEntries.push({ ...modData, category });
                         });
                       }
                       item.displayName = modEntries.length > 0
                         ? getModifiedWeaponName(baseWeapon, modEntries)
-                        : baseWeapon.Название;
+                        : baseWeapon.Name;
                       if (!item.name) item.name = item.displayName;
                       item.itemType = 'weapon';
                     }
@@ -131,111 +153,135 @@ const EquipmentKitModal = ({ visible, onClose, equipmentKits, onSelectKit }) => 
               }
               if (item.type === 'choice') {
                 item.options.forEach(option => {
-                  // Поддержка новой системы weaponId
                   if (option.weaponId) {
                     const weaponData = getWeaponById(option.weaponId);
                     if (weaponData) {
                       option.displayName = weaponData.Name;
                       if (!option.name) option.name = weaponData.Name;
                     }
+                    // Обрабатываем боеприпасы для каждого option в choice
+                    if (option.ammunition) {
+                      const resolvedAmmo = resolveLoot(option.ammunition, { weaponId: option.weaponId });
+                      if (resolvedAmmo) {
+                        option.resolvedAmmunition = {
+                          ...resolvedAmmo,
+                          itemType: 'ammo'
+                        };
+                      }
+                    }
                   }
-                  
-                  let weaponCode = option.weaponCode || option.code || option.baseWeaponCode;
-                  const modsFromOption = option.modCodes || option.mods || null; // массив кодов
-                  const appliedModsMap = option.appliedMods || null; // {category: code}
+                  let weaponId = option.weaponCode || option.code || option.baseWeaponCode;
+                  const modsFromOption = option.modCodes || option.mods || null;
+                  const appliedModsMap = option.appliedMods || null;
 
-                  // Вычисляем отображаемое имя с префиксами
-                  if (weaponCode) {
-                    const baseWeapon = getWeaponByCodeLocal(weaponCode);
+                  if (weaponId) {
+                    const baseWeapon = getWeaponByCodeLocal(weaponId);
                     if (baseWeapon) {
                       const modEntries = [];
                       if (Array.isArray(modsFromOption)) {
-                        modsFromOption.forEach(code => {
-                          const modData = getModificationByCode(code, 'light');
-                          if (modData) modEntries.push(modData);
+                        modsFromOption.forEach(id => {
+                          const modData = getModificationByIdLocal(id) || getModificationByCode(id, 'light');
+                          if (modData) modEntries.push({ ...modData, category: modData.Slot });
                         });
                       }
                       if (appliedModsMap && typeof appliedModsMap === 'object') {
-                        Object.values(appliedModsMap).forEach(code => {
-                          const modData = getModificationByCode(code, 'light');
-                          if (modData) modEntries.push(modData);
+                        Object.entries(appliedModsMap).forEach(([category, id]) => {
+                          const modData = getModificationByIdLocal(id) || getModificationByCode(id, 'light');
+                          if (modData) modEntries.push({ ...modData, category });
                         });
                       }
                       option.displayName = modEntries.length > 0
                         ? getModifiedWeaponName(baseWeapon, modEntries)
-                        : baseWeapon.Название;
-                      // На всякий случай заполним name, если его нет
+                        : baseWeapon.Name;
                       if (!option.name) option.name = option.displayName;
+                      option.itemType = 'weapon';
                     }
                   } else {
-                    // Попытка авто-распознавания по префиксу в названии
-                    const allMods = (typeof getWeaponModifications === 'function' && getWeaponModifications()) || lightWeaponMods.Модификации;
+                    const modsBySlot = {};
+                    weaponMods.forEach(mod => {
+                      const slot = mod.Slot || 'unknown';
+                      if (!modsBySlot[slot]) modsBySlot[slot] = [];
+                      modsBySlot[slot].push(mod);
+                    });
+                    const allMods = (typeof getWeaponModifications === 'function' && getWeaponModifications()) || modsBySlot;
+                    if (!allMods || Object.keys(allMods).length === 0) {
+                      console.warn('[EquipmentKitModal] No weapon modifications data available');
+                    }
                     const prefixToCode = {};
                     Object.values(allMods).forEach(categoryMods => {
-                      Object.values(categoryMods).forEach(mod => {
-                        if (mod['Префикс имени']) {
-                          prefixToCode[mod['Префикс имени']] = mod.code;
+                      categoryMods.forEach(mod => {
+                        if (mod.Prefix) {
+                          prefixToCode[mod.Prefix] = mod.id;
                         }
                       });
                     });
-
                     const knownPrefixes = Object.keys(prefixToCode);
                     const matchedPrefix = knownPrefixes.find(p => option.name && option.name.startsWith(p + ' '));
                     if (matchedPrefix) {
                       const baseName = option.name.substring((matchedPrefix + ' ').length);
-                      const baseWeapon = allWeapons.find(w => w.Название === baseName || w.name === baseName);
-                      if (baseWeapon && baseWeapon.code) {
-                        weaponCode = baseWeapon.code;
-                        option.weaponCode = weaponCode;
+                      const baseWeapon = allWeapons.find(w => w.Name === baseName);
+                      if (baseWeapon && baseWeapon.id) {
+                        weaponId = baseWeapon.id;
+                        option.weaponCode = weaponId;
                         option.modCodes = [prefixToCode[matchedPrefix]];
-                        const modData = getModificationByCode(prefixToCode[matchedPrefix], 'light');
-                        option.displayName = getModifiedWeaponName(baseWeapon, modData ? [modData] : []);
+                        const modData = getModificationByIdLocal(prefixToCode[matchedPrefix]) || getModificationByCode(prefixToCode[matchedPrefix], 'light');
+                        option.displayName = getModifiedWeaponName(baseWeapon, modData ? [{ ...modData, category: modData.Slot }] : []);
                       }
                     } else if (option.name === 'Гладкоствольный карабин с болтовым затвором') {
-                      // Спец-кейс для standard_stock на bolt_action_rfl
-                      const baseWeapon = allWeapons.find(w => w.code === 'bolt_action_rfl');
+                      const baseWeapon = allWeapons.find(w => w.id === 'weapon_011');
                       if (baseWeapon) {
-                        weaponCode = baseWeapon.code;
-                        option.weaponCode = weaponCode;
-                        option.modCodes = ['standard_stock'];
-                        const stdMod = getModificationByCode('standard_stock', 'light');
-                        option.displayName = getModifiedWeaponName(baseWeapon, stdMod ? [stdMod] : []);
+                        weaponId = baseWeapon.id;
+                        option.weaponCode = weaponId;
+                        const stdId = 'mod_004';
+                        option.modCodes = [stdId];
+                        const stdMod = getModificationByIdLocal(stdId) || getModificationByCode(stdId, 'light');
+                        option.displayName = getModifiedWeaponName(baseWeapon, stdMod ? [{ ...stdMod, category: stdMod.Slot }] : []);
                       }
                     }
                   }
-
-                  if (option.ammunition) {
-                    option.resolvedAmmunition = resolveLoot(option.ammunition, { weaponCode: weaponCode, weaponName: option.name });
+                  // Обработка патронов для оружия с weaponCode
+                  if (option.ammunition && weaponId) {
+                    const resolvedAmmo = resolveLoot(option.ammunition, { weaponId: weaponId });
+                    if (resolvedAmmo) {
+                      option.resolvedAmmunition = {
+                        ...resolvedAmmo,
+                        itemType: 'ammo'
+                      };
+                    }
                   }
                 });
               } else if (item.type === 'fixed' && item.ammunition) {
-                const weaponCode = item.weaponCode || item.code || item.baseWeaponCode;
-                item.resolvedAmmunition = resolveLoot(item.ammunition, { weaponCode, weaponName: item.name });
+                const weaponId = item.weaponCode || item.code || item.baseWeaponCode;
+                if (weaponId) {
+                  const resolvedAmmo = resolveLoot(item.ammunition, { weaponId: weaponId });
+                  if (resolvedAmmo) {
+                    item.resolvedAmmunition = {
+                      ...resolvedAmmo,
+                      itemType: 'ammo'
+                    };
+                  }
+                }
               }
             });
           }
         });
-        
-
-
         return newKit;
       });
       setCalculatedKits(newCalculatedKits);
 
-      // Устанавливаем выборы по умолчанию
       const initialChoices = {};
       newCalculatedKits.forEach(kit => {
         kitCategories.forEach(({ key }) => {
           if (kit[key]) {
             kit[key].forEach((item, index) => {
-                          if (item?.type === 'choice') {
-              const firstOption = item.options[0];
-              if (firstOption.group) {
-                initialChoices[`${kit.name}-${key}-${index}`] = `group-${firstOption.group.map(item => item.name).join('+')}`;
-              } else {
-                initialChoices[`${kit.name}-${key}-${index}`] = firstOption.name;
+              if (item?.type === 'choice') {
+                const firstOption = item.options[0];
+                if (firstOption.group) {
+                  initialChoices[`${kit.name}-${key}-${index}`] = `group-${firstOption.group.map(item => item.name).join('+')}`;
+                } else {
+                  initialChoices[`${kit.name}-${key}-${index}`] = firstOption.name;
+                }
               }
-            }
             });
           }
         });
@@ -256,11 +302,10 @@ const EquipmentKitModal = ({ visible, onClose, equipmentKits, onSelectKit }) => 
     console.log('[EquipmentKitModal] Selecting kit:', kit?.name);
     const rawItems = [];
 
-    // Собираем все выбранные предметы
     kitCategories.forEach(({ key }) => {
       if (kit[key]) {
         kit[key].forEach((item, index) => {
-            let chosenItem = item.type === 'fixed' ? item : null;
+          let chosenItem = item.type === 'fixed' ? item : null;
           if (item.type === 'choice') {
             const selectedKey = selectedChoices[`${kit.name}-${key}-${index}`];
             chosenItem = item.options.find(opt => {
@@ -269,9 +314,8 @@ const EquipmentKitModal = ({ visible, onClose, equipmentKits, onSelectKit }) => 
               return groupKey === selectedKey;
             });
           }
-          
+
           if (chosenItem) {
-            // Fallback: разворачиваем формулы в выбранном пункте (например, d20<outcast>)
             if (typeof chosenItem?.name === 'string') {
               const fm = safeMatch(chosenItem.name, /<(\w+)>/);
               if (fm) {
@@ -284,168 +328,179 @@ const EquipmentKitModal = ({ visible, onClose, equipmentKits, onSelectKit }) => 
               }
             }
             if (chosenItem.group) {
-              // Если это группа — добавляем каждый предмет из группы как отдельный объект
               chosenItem.group.forEach(groupItem => {
                 rawItems.push({ name: groupItem.name, quantity: groupItem.quantity || 1 });
               });
             } else if (chosenItem.itemType === 'loot' || chosenItem.itemType === 'currency' || chosenItem.itemType === 'chem') {
               rawItems.push(chosenItem);
             } else {
-              // Если это оружие, заданное по коду/модам — сохраняем структуру целиком
               if (chosenItem.weaponId || chosenItem.weaponCode || chosenItem.code || chosenItem.baseWeaponCode || chosenItem.appliedMods || chosenItem.modCodes || chosenItem.mods) {
                 rawItems.push({ ...chosenItem, quantity: chosenItem.quantity || 1, itemType: 'weapon' });
-            } else {
-              rawItems.push({ name: chosenItem.name, quantity: chosenItem.quantity || 1 });
+              } else {
+                rawItems.push({ name: chosenItem.name, quantity: chosenItem.quantity || 1 });
               }
             }
-
-            // Добавляем патроны, если они есть.
+            // Добавляем патроны в rawItems
             if (chosenItem.resolvedAmmunition) {
-              rawItems.push(chosenItem.resolvedAmmunition);
+              rawItems.push({ 
+                ...chosenItem.resolvedAmmunition, 
+                itemType: 'ammo',
+                Name: chosenItem.resolvedAmmunition.Name || chosenItem.resolvedAmmunition.name
+              });
             }
           }
         });
       }
     });
 
-    // Добавляем случайный лут
     if (kit.resolvedLoot) {
       rawItems.push(...kit.resolvedLoot.filter(Boolean));
     }
     console.log('[EquipmentKitModal] rawItems before enrich:', rawItems);
 
-    // Обрабатываем каждый предмет
     const allItems = rawItems.flatMap(item => {
-        // Если это уже полностью готовый объект (случайный лут или патроны), пропускаем его.
-        if (item.itemType === 'loot' || item.type === 'ammo' || item.itemType === 'currency') {
-            return [{ ...item, Название: item.Название || item.name, quantity: item.quantity || 1 }];
+      // Обработка патронов - ПЕРВОЕ что проверяем
+      if (item.itemType === 'ammo') {
+        const ammoData = allAmmoItems.find(a => a.id === item.name || a.name === item.name);
+        if (ammoData) {
+          return [{
+            ...ammoData,
+            ...item,
+            Name: ammoData.name,
+            name: ammoData.name,
+            quantity: item.quantity || 1,
+            itemType: 'ammo',
+            Weight: ammoData.Weight || item.Weight || 0,
+            Cost: ammoData.cost || item.Cost || 0
+          }];
         }
-        
-        // Если это химический предмет с полными данными (например, из случайного лута), пропускаем его.
-        if (item.itemType === 'chem' && item.Вес !== undefined && item.Цена !== undefined) {
-            return [{ ...item, Название: item.Название || item.name, quantity: item.quantity || 1 }];
-        }
+        return [{
+          ...item,
+          Name: item.Name || item.name,
+          name: item.Name || item.name,
+          quantity: item.quantity || 1,
+          itemType: 'ammo',
+          Weight: item.Weight || 0,
+          Cost: item.Cost || 0
+        }];
+      }
 
-        // Ищем полные данные, проверяя и 'name', и 'Название'
-        
-        const capsTagMatch = safeMatch(item.name, /(\d+)\s*<caps>/);
-        if (capsTagMatch) {
-            const capsQuantity = parseInt(capsTagMatch[1], 10);
-            return [{ 
-                name: 'Крышки', 
-                Название: 'Крышки', 
-                quantity: capsQuantity, 
-                itemType: 'currency',
-                Цена: 1,
-                Вес: 0
-            }];
-        }
+      if (item.itemType === 'loot') {
+        return [{ ...item, Name: item.Name || item.name, quantity: item.quantity || 1 }];
+      }
+      if (item.itemType === 'chem' && item.Weight !== undefined && item.Cost !== undefined) {
+        return [{ ...item, Name: item.Name || item.name, quantity: item.quantity || 1 }];
+      }
 
-        // Поддержка оружия, заданного по weaponId (новая система) или коду/модификациям (старая система)
-        if (item.weaponId) {
-            const weaponData = getWeaponById(item.weaponId);
-            if (weaponData) {
-                const weaponObj = {
-                    ...weaponData,
-                    Название: weaponData.Name,
-                    name: weaponData.Name,
-                    quantity: item.quantity || 1,
-                    itemType: 'weapon',
-                    weaponId: item.weaponId
-                };
-                console.log('[EquipmentKitModal] Built weapon object from weaponId:', weaponObj);
-                return [weaponObj];
-            }
-        }
+      const capsTagMatch = safeMatch(item.name, /(\d+)\s*<caps>/);
+      if (capsTagMatch) {
+        const capsQuantity = parseInt(capsTagMatch[1], 10);
+        return [{
+          name: 'Крышки',
+          Name: 'Крышки',
+          quantity: capsQuantity,
+          itemType: 'currency',
+          Cost: 1,
+          Weight: 0
+        }];
+      }
 
-        // Поддержка оружия, заданного по коду/модификациям (старая система)
-        const weaponCode = item.weaponCode || item.code || item.baseWeaponCode;
-        const modsFromOption = item.modCodes || item.mods || null;
-        const appliedModsMap = item.appliedMods || null; // {category: code}
+      if (item.weaponId) {
+        const weaponData = getWeaponById(item.weaponId);
+        if (weaponData) {
+          const weaponObj = {
+            ...weaponData,
+            Name: weaponData.Name,
+            name: weaponData.Name,
+            quantity: item.quantity || 1,
+            itemType: 'weapon',
+            weaponId: item.weaponId
+          };
+          console.log('[EquipmentKitModal] Built weapon object from weaponId:', weaponObj);
+          return [weaponObj];
+        }
+      }
 
-        if (weaponCode) {
-            const baseWeapon = getWeaponByCodeLocal(weaponCode);
-            if (baseWeapon) {
-                const modEntries = [];
-                if (Array.isArray(modsFromOption)) {
-                    modsFromOption.forEach(code => {
-                        const modData = getModificationByCode(code, 'light');
-                        if (modData) modEntries.push(modData);
-                    });
-                }
-                if (appliedModsMap && typeof appliedModsMap === 'object') {
-                    Object.entries(appliedModsMap).forEach(([category, code]) => {
-                        const modData = getModificationByCode(code, 'light');
-                        if (modData) modEntries.push({ ...modData, category });
-                    });
-                }
+      const weaponId = item.weaponCode || item.code || item.baseWeaponCode;
+      const modsFromOption = item.modCodes || item.mods || null;
+      const appliedModsMap = item.appliedMods || null;
 
-                let finalWeapon = { ...baseWeapon };
-                if (modEntries.length > 0) {
-                    const modsForApply = modEntries.map(m => ({ category: m.category, data: m }));
-                    finalWeapon = applyMultipleModifications(baseWeapon, modsForApply);
-                }
+      if (weaponId) {
+        const baseWeapon = getWeaponByCodeLocal(weaponId);
+        if (baseWeapon) {
+          const modEntries = [];
+          if (Array.isArray(modsFromOption)) {
+            modsFromOption.forEach(id => {
+              const modData = getModificationByIdLocal(id) || getModificationByCode(id, 'light');
+              if (modData) modEntries.push({ ...modData, category: modData.Slot });
+            });
+          }
+          if (appliedModsMap && typeof appliedModsMap === 'object') {
+            Object.entries(appliedModsMap).forEach(([category, id]) => {
+              const modData = getModificationByIdLocal(id) || getModificationByCode(id, 'light');
+              if (modData) modEntries.push({ ...modData, category });
+            });
+          }
 
-                const finalAppliedMods = {};
-                modEntries.forEach(m => {
-                    if (m.category && m.code) finalAppliedMods[m.category] = m.code;
-                });
-                const weaponId = [weaponCode, ...Object.entries(finalAppliedMods).map(([cat, code]) => `${cat}=${code}`)].join('+');
+          let finalWeapon = { ...baseWeapon };
+          if (modEntries.length > 0) {
+            const modsForApply = modEntries.map(m => ({ category: m.category, data: m }));
+            finalWeapon = applyMultipleModifications(baseWeapon, modsForApply);
+          }
 
-                const weaponObj = {
-                    ...finalWeapon,
-                    Название: finalWeapon.Название || item.displayName || item.name,
-                    code: weaponCode,
-                    weaponId,
-                    appliedMods: finalAppliedMods,
-                    quantity: item.quantity || 1,
-                    itemType: 'weapon'
-                };
-                console.log('[EquipmentKitModal] Built weapon object from code/mods:', weaponObj);
-                return [weaponObj];
-            }
-        }
+          const finalAppliedMods = {};
+          modEntries.forEach(m => {
+            if (m.category && m.id) finalAppliedMods[m.category] = m.id;
+          });
+          const weaponIdStr = [weaponId, ...Object.entries(finalAppliedMods).map(([cat, id]) => `${cat}=${id}`)].join('+');
 
-        let fullItemData = null;
-        // Если у нас уже оружие по коду/модам, мы не должны ещё раз искать по имени.
-        // Но если это обычный предмет (без кодов), пробуем найти его в справочниках.
-        if (!weaponCode) {
-            fullItemData = allWeapons.find(i => i.name === item.name || i.Название === item.name);
+          const weaponObj = {
+            ...finalWeapon,
+            Name: finalWeapon.Name || item.displayName || item.name,
+            code: weaponId,
+            weaponId: weaponIdStr,
+            appliedMods: finalAppliedMods,
+            quantity: item.quantity || 1,
+            itemType: 'weapon'
+          };
+          console.log('[EquipmentKitModal] Built weapon object from code/mods:', weaponObj);
+          return [weaponObj];
         }
-        if (!fullItemData) {
-            fullItemData = allArmorItems.find(i => i.name === item.name || i.Название === item.name);
-        }
-        if (!fullItemData) {
-            fullItemData = allClothesItems.find(i => i.name === item.name || i.Название === item.name);
-        }
-        if (!fullItemData) {
-            fullItemData = allMiscItems.find(i => i.name === item.name || i.Название === item.name);
-        }
-        if (!fullItemData) {
-            fullItemData = allAmmoData.find(i => i.name === item.name || i.Название === item.name);
-        }
-        if (!fullItemData) {
-            fullItemData = allChems.find(i => i.name === item.name || i.Название === item.name);
-        }
-        
-        // Если нашли, обогащаем наш предмет данными из базы и гарантируем наличие 'Название'.
-        if (fullItemData) {
-            const enriched = { 
-                ...fullItemData, 
-                ...item, 
-                Название: fullItemData.Название || fullItemData.name, 
-                quantity: item.quantity || 1,
-                // Убеждаемся, что itemType сохраняется
-                itemType: fullItemData.itemType || item.itemType
-            };
-            console.log('[EquipmentKitModal] Enriched non-weapon item:', enriched);
-            return [enriched];
-        }
+      }
 
-        // Если не нашли, возвращаем как есть, но с 'Название'.
-        const passthrough = { ...item, Название: item.name, quantity: item.quantity || 1 };
-        console.warn('[EquipmentKitModal] Passthrough item (no full data found):', passthrough);
-        return [passthrough];
+      let fullItemData = null;
+      if (!weaponId) {
+        fullItemData = allWeapons.find(i => i.Name === item.name);
+        if (!fullItemData) fullItemData = allArmorItems.find(i => i.Name === item.name || i.name === item.name);
+        if (!fullItemData) fullItemData = allClothesItems.find(i => i.Name === item.name || i.name === item.name);
+        if (!fullItemData) fullItemData = allMiscItems.find(i => i.Name === item.name || i.name === item.name);
+        if (!fullItemData) fullItemData = allAmmoItems.find(i => i.Name === item.name || i.name === item.name);
+        if (!fullItemData) fullItemData = allChems.find(i => i.Name === item.name || i.name === item.name);
+      }
+
+      if (fullItemData) {
+        const enriched = {
+          ...fullItemData,
+          ...item,
+          Name: fullItemData.Name || fullItemData.name,
+          Weight: fullItemData.Weight || fullItemData.weight || 0,
+          Cost: fullItemData.Cost || fullItemData.cost || 0,
+          quantity: item.quantity || 1,
+          itemType: fullItemData.itemType || item.itemType
+        };
+        console.log('[EquipmentKitModal] Enriched non-weapon item:', enriched);
+        return [enriched];
+      }
+
+      const passthrough = {
+        ...item,
+        Name: item.Name || item.name,
+        Weight: item.Weight || item.weight || 0,
+        Cost: item.Cost || item.cost || 0,
+        quantity: item.quantity || 1
+      };
+      console.warn('[EquipmentKitModal] Passthrough item (no full data found):', passthrough);
+      return [passthrough];
     }).filter(Boolean);
     console.log('[EquipmentKitModal] allItems after enrich:', allItems);
 
@@ -456,27 +511,24 @@ const EquipmentKitModal = ({ visible, onClose, equipmentKits, onSelectKit }) => 
       }
       return acc;
     }, 0);
-    
+
     console.log('Всего крышек:', totalCaps);
 
     const finalItems = allItems.filter(item => item.itemType !== 'currency');
     console.log('[EquipmentKitModal] finalItems to inventory:', finalItems);
 
-    // Рассчитываем общий вес и цену
     const totalWeight = finalItems.reduce((acc, item) => {
-      const weightStr = item.Вес !== undefined ? String(item.Вес) : '0';
-      const weight = parseFloat(weightStr.replace(',', '.')) || 0;
+      const weight = parseFloat(String(item.Weight || item.weight || 0).replace(',', '.')) || 0;
       return acc + (weight * (item.quantity || 1));
     }, 0);
 
     const totalPrice = finalItems.reduce((acc, item) => {
-      const price = item.Цена !== undefined ? item.Цена : 0;
+      const price = parseFloat(item.Cost || item.cost || 0) || 0;
       return acc + (price * (item.quantity || 1));
     }, 0);
 
-    // Передаем полностью готовые данные
-    const payload = { 
-      name: kit.name, 
+    const payload = {
+      name: kit.name,
       items: finalItems,
       weight: totalWeight,
       price: totalPrice,
@@ -486,19 +538,32 @@ const EquipmentKitModal = ({ visible, onClose, equipmentKits, onSelectKit }) => 
     onSelectKit(payload);
     onClose();
   };
-  
+
   const toggleExpand = (kitName) => {
     setExpandedKit(k => (k === kitName ? null : kitName));
   };
-  
+
   const renderItemDetails = (item) => {
+    // Если это патроны
+    if (item.itemType === 'ammo') {
+      return (
+        <View style={{ flexDirection: 'row', alignItems: 'center' }}>
+          <Text>{item.Name || item.name}</Text>
+          <Text style={styles.ammoText}>
+            ({item.quantity}шт.)
+          </Text>
+        </View>
+      );
+    }
+    
+    // Если это оружие с прикрепленными патронами
     const lootDetails = item.resolvedAmmunition;
     return (
       <View style={{ flexDirection: 'row', alignItems: 'center' }}>
-        <Text>{item.displayName || item.name}</Text>
+        <Text>{item.displayName || item.Name || item.name}</Text>
         {lootDetails && (
           <Text style={styles.ammoText}>
-            ({lootDetails.quantity}шт. {lootDetails.name})
+            ({lootDetails.quantity}шт. {lootDetails.Name || lootDetails.name})
           </Text>
         )}
       </View>
@@ -506,88 +571,88 @@ const EquipmentKitModal = ({ visible, onClose, equipmentKits, onSelectKit }) => 
   };
 
   return (
-    <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.modalContainer}>
-        <View style={styles.modalContent}>
-          <Text style={styles.title}>Выберите комплект снаряжения</Text>
-          <ScrollView>
-            {calculatedKits.map((kit) => (
-              <View key={kit.name} style={styles.kitContainer}>
-                <TouchableOpacity onPress={() => toggleExpand(kit.name)}>
-                  <Text style={styles.kitName}>{kit.name}</Text>
-                </TouchableOpacity>
+    <ErrorBoundary>
+      <Modal visible={visible} transparent={true} animationType="slide" onRequestClose={onClose}>
+        <View style={styles.modalContainer}>
+          <View style={styles.modalContent}>
+            <Text style={styles.title}>Выберите комплект снаряжения</Text>
+            <ScrollView>
+              {calculatedKits.map((kit) => (
+                <View key={kit.name} style={styles.kitContainer}>
+                  <TouchableOpacity onPress={() => toggleExpand(kit.name)}>
+                    <Text style={styles.kitName}>{kit.name}</Text>
+                  </TouchableOpacity>
 
-                {expandedKit === kit.name && (
-                  <View style={styles.kitDetails}>
-                    {kitCategories.map(({ key, title }) => (
-                      kit[key] && (
-                        <View key={key} style={styles.categoryContainer}>
-                          <Text style={styles.categoryTitle}>{title}:</Text>
-                          {kit[key].map((item, index) => {
-                            if (item.resolved) {
-                              return (
-                                <View key={index} style={styles.fixedItem}>
-                                  <Text>{item.name}: {item.quantity} шт.</Text>
-                                </View>
-                              );
-                            }
-                            if (item?.type === 'choice') {
-                              return (
-                                <View key={index} style={styles.choiceContainer}>
-                                  {item.options.map(opt => {
-                                    const isGroup = !!opt.group;
-                                    const groupKey = isGroup ? `group-${opt.group.map(i => i.name).join('+')}` : opt.name;
-                                    return (
-                                      <TouchableOpacity
-                                        key={groupKey}
-                                        style={styles.radioContainer}
-                                        onPress={() => handleSelectChoice(kit.name, key, index, opt)}
-                                      >
-                                        <View style={[
-                                          styles.radio,
-                                          selectedChoices[`${kit.name}-${key}-${index}`] === groupKey && styles.radioSelected
-                                        ]} />
-                                        {isGroup
-                                          ? <Text>{opt.group.map(i => i.name).join(' + ')}</Text>
-                                          : renderItemDetails(opt)
-                                        }
-                                      </TouchableOpacity>
-                                    );
-                                  })}
-                                </View>
-                              );
-                            }
-                            if (item?.type === 'fixed') {
-                              return (
-                                <View key={index} style={styles.fixedItem}>
-                                  {renderItemDetails(item)}
-                                </View>
-                              );
-                            }
-                            return null;
-                          })}
-                        </View>
-                      )
-                    ))}
-                    
-                    {kit.resolvedLoot?.map((item, index) => item && (
-                      <Text key={`loot-${index}`} style={styles.detailText}>- {item.quantity}шт. {item.name}</Text>
-                    ))}
-
-                    <TouchableOpacity style={styles.selectButton} onPress={() => handleSelectKit(kit)}>
-                      <Text style={styles.selectButtonText}>Выбрать</Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-            ))}
-          </ScrollView>
-          <TouchableOpacity style={styles.closeButton} onPress={onClose}>
-            <Text style={styles.closeButtonText}>Закрыть</Text>
-          </TouchableOpacity>
+                  {expandedKit === kit.name && (
+                    <View style={styles.kitDetails}>
+                      {kitCategories.map(({ key, title }) => (
+                        kit[key] && (
+                          <View key={key} style={styles.categoryContainer}>
+                            <Text style={styles.categoryTitle}>{title}:</Text>
+                            {kit[key].map((item, index) => {
+                              if (item.resolved) {
+                                return (
+                                  <View key={index} style={styles.fixedItem}>
+                                    <Text>{item.Name || item.name}: {item.quantity} шт.</Text>
+                                  </View>
+                                );
+                              }
+                              if (item?.type === 'choice') {
+                                return (
+                                  <View key={index} style={styles.choiceContainer}>
+                                    {item.options.map(opt => {
+                                      const isGroup = !!opt.group;
+                                      const groupKey = isGroup ? `group-${opt.group.map(i => i.name).join('+')}` : opt.name;
+                                      return (
+                                        <TouchableOpacity
+                                          key={groupKey}
+                                          style={styles.radioContainer}
+                                          onPress={() => handleSelectChoice(kit.name, key, index, opt)}
+                                        >
+                                          <View style={[
+                                            styles.radio,
+                                            selectedChoices[`${kit.name}-${key}-${index}`] === groupKey && styles.radioSelected
+                                          ]} />
+                                          {isGroup
+                                            ? <Text>{opt.group.map(i => i.Name || i.name).join(' + ')}</Text>
+                                            : renderItemDetails(opt)
+                                          }
+                                        </TouchableOpacity>
+                                      );
+                                    })}
+                                  </View>
+                                );
+                              }
+                              if (item?.type === 'fixed') {
+                                return (
+                                  <View key={index} style={styles.fixedItem}>
+                                    {renderItemDetails(item)}
+                                  </View>
+                                );
+                              }
+                              return null;
+                            })}
+                          </View>
+                        )
+                      ))}
+                      {kit.resolvedLoot?.map((item, index) => item && (
+                        <Text key={`loot-${index}`} style={styles.detailText}>- {item.quantity}шт. {item.Name || item.name}</Text>
+                      ))}
+                      <TouchableOpacity style={styles.selectButton} onPress={() => handleSelectKit(kit)}>
+                        <Text style={styles.selectButtonText}>Выбрать</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
+                </View>
+              ))}
+            </ScrollView>
+            <TouchableOpacity style={styles.closeButton} onPress={onClose}>
+              <Text style={styles.closeButtonText}>Закрыть</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
-    </Modal>
+      </Modal>
+    </ErrorBoundary>
   );
 };
 
@@ -648,7 +713,7 @@ const styles = StyleSheet.create({
   fixedItem: {
     marginLeft: 10,
     marginBottom: 5,
-    flexDirection: 'row', 
+    flexDirection: 'row',
     alignItems: 'center'
   },
   choiceContainer: {
@@ -679,7 +744,6 @@ const styles = StyleSheet.create({
     fontStyle: 'italic',
     marginLeft: 5,
   },
-
   selectButton: {
     backgroundColor: '#2E7D32',
     paddingVertical: 12,
@@ -706,4 +770,4 @@ const styles = StyleSheet.create({
   },
 });
 
-export default EquipmentKitModal; 
+export default EquipmentKitModal;

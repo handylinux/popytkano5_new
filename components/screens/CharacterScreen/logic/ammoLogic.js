@@ -1,44 +1,20 @@
 // components/screens/CharacterScreen/logic/ammoLogic.js
 import { calculateDamage, parseFormula } from './Calculator.js';
 
-// Импортируем все данные по оружию и патронам
+// Импортируем данные по оружию и патронам
 import weapons from '../../../../assets/Equipment/weapons.json';
-import heavyWeapons from '../../../../assets/Equipment/heavy_weapons.json';
-import energyWeapons from '../../../../assets/Equipment/energy_weapons.json';
-import meleeWeapons from '../../../../assets/Equipment/melee_weapons.json';
-import ammoData from '../../../../assets/Equipment/ammoData.json';
-// Убираем адаптер - используем прямое обращение к полям
+import allAmmo from '../../../../assets/Equipment/ammo.json'; // Теперь используем только ammo.json
 
-// Создаем единый массив со всем оружием для удобного поиска
-const allWeapons = [
-  ...weapons,
-  ...heavyWeapons,
-  ...energyWeapons,
-  ...meleeWeapons,
-];
+const allWeapons = [...weapons];
 
 /**
  * Находит оружие по ID и возвращает тип его патронов.
  * @param {string} weaponId - ID оружия.
- * @returns {string|null} Тип патронов или null.
+ * @returns {string|null} Тип патронов (ID из ammo.json) или null.
  */
 function getAmmoTypeForWeaponById(weaponId) {
   const weapon = allWeapons.find(w => w.id === weaponId);
   return weapon?.Ammo || null;
-}
-
-/**
- * Находит оружие по названию и возвращает тип его патронов.
- * @param {string} weaponName - Название оружия.
- * @returns {string|null} Тип патронов или null.
- */
-function getAmmoTypeForWeapon(weaponName) {
-  const weapon = allWeapons.find(w => 
-    w.Name === weaponName || 
-    w.Название === weaponName || 
-    w.name === weaponName
-  );
-  return weapon?.Ammo || weapon?.Патроны || null;
 }
 
 /**
@@ -48,7 +24,7 @@ function getAmmoTypeForWeapon(weaponName) {
  */
 function parseLootFormula(lootFormula) {
     if (!lootFormula || typeof lootFormula !== 'string') return null;
-    
+
     const regex = /^(.*?)<(\w+)>$/;
     const match = lootFormula.match(regex);
 
@@ -64,7 +40,7 @@ function parseLootFormula(lootFormula) {
 /**
  * Рассчитывает конкретный предмет и его количество на основе формулы лута.
  * @param {string} lootFormula - Формула, например "5+5fn{CD} <ammo>".
- * @param {object} context - Контекст, необходимый для некоторых тегов. Например, { weaponName: '10-мм Пистолет' } для тега <ammo>.
+ * @param {object} context - Контекст, необходимый для некоторых тегов. Например, { weaponId: 'weapon_001' } для тега <ammo>.
  * @returns {{name: string, quantity: number, type: string, price?: number, weight?: any, rarity?: number}|null}
  */
 export function resolveLoot(lootFormula, context) {
@@ -75,49 +51,58 @@ export function resolveLoot(lootFormula, context) {
     }
 
     const { quantityFormula, tag } = parsed;
-    
-    // Используем parseFormula из Calculator.js для разбора части с количеством
+
     const { baseValue, diceCount } = parseFormula(quantityFormula);
     const { finalValue: quantity } = calculateDamage(baseValue, diceCount);
 
     switch (tag) {
         case 'ammo':
-            if (!context?.weaponName && !context?.weaponId) {
-                console.error("Для тега <ammo> требуется 'weaponName' или 'weaponId' в контексте.");
+            if (!context?.weaponId) {
+                console.error("Для тега <ammo> требуется 'weaponId' в контексте.");
                 return null;
             }
-            
-            // Приоритет ID над названием для лучшей производительности
-            const ammoType = context.weaponId 
-                ? getAmmoTypeForWeaponById(context.weaponId)
-                : getAmmoTypeForWeapon(context.weaponName);
-            if (!ammoType) return null; // Оружие не использует патроны
 
-            // Находим полные данные о боеприпасе в ammoData.json
-            const ammoDetails = ammoData.find(ammo => ammo.name === ammoType);
+            const ammoTypeId = getAmmoTypeForWeaponById(context.weaponId); // Получаем ID боеприпаса для оружия
+            if (!ammoTypeId) {
+                console.warn(`Оружие с ID "${context.weaponId}" не имеет связанного типа боеприпасов.`);
+                return null;
+            }
+
+            // Находим полные данные о боеприпасе в allAmmo (из ammo.json) по его ID
+            const ammoDetails = allAmmo.find(ammoItem => ammoItem.id === ammoTypeId);
 
             if (!ammoDetails) {
-                console.warn(`Детали для боеприпаса "${ammoType}" не найдены в ammoData.json`);
-                return { name: ammoType, quantity, type: 'ammo' }; // Возвращаем базовые данные, если детали не найдены
+                console.warn(`Детали для боеприпаса с ID "${ammoTypeId}" не найдены в ammo.json`);
+                // Возвращаем базовые данные, если детали не найдены, с весом 0
+                return { 
+                    name: ammoTypeId, 
+                    Name: ammoTypeId, 
+                    quantity, 
+                    type: 'ammo', 
+                    itemType: 'ammo', 
+                    Cost: 0, 
+                    Weight: 0 
+                };
             }
-            
-            // Объединяем детали из файла с рассчитанным количеством
-            return { 
-                ...ammoDetails, 
-                Название: ammoDetails.name, // Убедимся, что есть поле "Название"
-                Цена: ammoDetails.price, // Убедимся, что есть поле "Цена"
-                Вес: ammoDetails.weight, // Убедимся, что есть поле "Вес"
-                quantity, 
+
+            return {
+                ...ammoDetails,
+                name: ammoDetails.name, // Используем name из ammo.json
+                Name: ammoDetails.name, // Для единообразия в отображении
+                quantity,
+                Cost: ammoDetails.cost, // Используем cost из ammo.json
+                Weight: 0, // Устанавливаем вес 0, так как ammo.json его не содержит
+                itemType: 'ammo',
             };
 
         case 'caps':
-            return { name: 'Крышки', quantity, type: 'currency', Цена: 1, Вес: 0 };
+            return { name: 'Крышки', Name: 'Крышки', quantity, type: 'currency', itemType: 'currency', Cost: 1, Weight: 0 };
 
         case 'basicmaterial':
-            return { name: 'Базовые материалы', quantity, type: 'material' };
+            return { name: 'Базовые материалы', Name: 'Базовые материалы', quantity, type: 'material', itemType: 'material' };
 
         default:
             console.warn(`Неизвестный тег в формуле лута: <${tag}>`);
             return null;
     }
-} 
+}

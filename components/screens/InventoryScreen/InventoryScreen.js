@@ -6,7 +6,7 @@ import CapsModal from './modals/CapsModal';
 import SellItemModal from './modals/SellItemModal';
 import AddItemModal from './modals/AddItemModal';
 
-import allLightWeapons from '../../../assets/Equipment/weapons.json';
+import allLightWeapons from '../../../assets/Equipment/light_weapons.json';
 import heavyWeapons from '../../../assets/Equipment/heavy_weapons.json';
 import energyWeapons from '../../../assets/Equipment/energy_weapons.json';
 import meleeWeapons from '../../../assets/Equipment/melee_weapons.json';
@@ -14,7 +14,6 @@ import allArmor from '../../../assets/Equipment/armor.json';
 import allClothes from '../../../assets/Equipment/Clothes.json';
 import allChems from '../../../assets/Equipment/chems.json';
 import { calculateMaxHealth } from '../CharacterScreen/logic/characterLogic';
-import { getItemId, getItemDisplayName, isSameItem } from '../../../utils/itemUtils';
 
 const CapsSection = ({ caps, onAdd, onSubtract }) => (
   <View style={styles.capsContainer}>
@@ -30,9 +29,9 @@ const CapsSection = ({ caps, onAdd, onSubtract }) => (
 );
 
 const InventoryScreen = () => {
-  const {
-    equipment, setEquipment,
-    equippedWeapons, setEquippedWeapons,
+  const { 
+    equipment, setEquipment, 
+    equippedWeapons, setEquippedWeapons, 
     equippedArmor, setEquippedArmor,
     caps, setCaps,
     attributes, level,
@@ -40,14 +39,13 @@ const InventoryScreen = () => {
     saveModifiedItem,
     getModifiedItem
   } = useCharacter();
-
+  
   const [isAddWeaponModalVisible, setIsAddWeaponModalVisible] = useState(false);
   const [isCapsModalVisible, setIsCapsModalVisible] = useState(false);
   const [capsOperationType, setCapsOperationType] = useState('add');
   const [isSellModalVisible, setIsSellModalVisible] = useState(false);
   const [selectedItemForSale, setSelectedItemForSale] = useState(null);
   const [isAddItemModalVisible, setAddItemModalVisible] = useState(false);
-
 
   const handleOpenCapsModal = (type) => {
     setCapsOperationType(type);
@@ -64,65 +62,55 @@ const InventoryScreen = () => {
 
   const handleApplyChem = (item) => {
     if (!item.itemType) {
-      // Ensure the item has the correct itemType
       item = { ...item, itemType: 'chem' };
     }
-
+    
     Alert.alert(
       "Применение химиката",
-      `Вы хотите применить ${getItemDisplayName(item)} на себя или другого персонажа?`,
+      `Вы хотите применить ${item.Name || item.Название || item.name} на себя или другого персонажа?`,
       [
         { text: "Отмена", style: "cancel" },
-        {
-          text: "На себя",
+        { 
+          text: "На себя", 
           onPress: () => {
             if (item.healAmount) {
-              // Обновляем здоровье персонажа
               const maxHealth = calculateMaxHealth(attributes, level);
-
-              // Вычисляем новое здоровье
               const healAmount = item.healAmount;
               const newHealth = Math.min(maxHealth, currentHealth + healAmount);
-
-              // Обновляем текущее здоровье
               setCurrentHealth(newHealth);
-
               Alert.alert("Успешно", `Восстановлено ${healAmount} единиц здоровья.`);
             } else {
-              Alert.alert("Применено", `${getItemDisplayName(item)} применен на вас.`);
+              Alert.alert("Применено", `${item.Name || item.Название || item.name} применен на вас.`);
             }
-
-            // Удаляем один экземпляр предмета из инвентаря
             handleRemoveItem(item, 1);
-          }
+          } 
         },
-        {
-          text: "На другого",
+        { 
+          text: "На другого", 
           onPress: () => {
-            Alert.alert("Применено", `${getItemDisplayName(item)} применен на другого персонажа.`);
+            Alert.alert("Применено", `${item.Name || item.Название || item.name} применен на другого персонажа.`);
             handleRemoveItem(item, 1);
-          }
+          } 
         }
       ]
     );
   };
-
+  
   const handleRemoveItem = (itemToRemove, quantity) => {
     const newItems = [...(equipment?.items || [])];
-    const itemIndex = newItems.findIndex(i => isSameItem(i, itemToRemove));
-
+    const itemIndex = newItems.findIndex(i => 
+      (i.Name || i.Название || i.name) === (itemToRemove.Name || itemToRemove.Название || itemToRemove.name)
+    );
+    
     if (itemIndex > -1) {
-      // Получаем модифицированную версию предмета, если она есть
       const itemWithType = {
         ...newItems[itemIndex],
         itemType: newItems[itemIndex].itemType || 'weapon'
       };
       const modifiedItem = getModifiedItem(itemWithType);
-
-      // Обновляем предмет в инвентаре на модифицированную версию
       newItems[itemIndex] = modifiedItem;
       newItems[itemIndex].quantity -= quantity;
-
+      
       if (newItems[itemIndex].quantity <= 0) {
         newItems.splice(itemIndex, 1);
       }
@@ -139,62 +127,50 @@ const InventoryScreen = () => {
     setCaps(prev => prev + finalPrice);
 
     const newItems = [...(equipment?.items || [])];
-    const itemIndex = newItems.findIndex(i => isSameItem(i, selectedItemForSale));
+    const itemIndex = newItems.findIndex(i => (i.Name || i.Название || i.name) === (selectedItemForSale.Name || selectedItemForSale.Название || selectedItemForSale.name));
 
     if (itemIndex > -1) {
-      // Получаем модифицированную версию предмета, если она есть
       const itemWithType = {
         ...newItems[itemIndex],
         itemType: newItems[itemIndex].itemType || 'weapon'
       };
       const modifiedItem = getModifiedItem(itemWithType);
-
-      // Обновляем предмет в инвентаре на модифицированную версию
       newItems[itemIndex] = modifiedItem;
       newItems[itemIndex].quantity -= quantity;
-
+      
       if (newItems[itemIndex].quantity <= 0) {
         newItems.splice(itemIndex, 1);
       }
     }
-
+    
     setEquipment(prev => ({ ...prev, items: newItems }));
     setIsSellModalVisible(false);
     setSelectedItemForSale(null);
   };
-
-  // NOTE: This function is no longer needed for weight/price, 
-  // but let's keep it for direct inventory modification like selling.
+    
   const updateInventoryItems = (newItems) => {
     setEquipment(prev => ({
-      ...(prev || {}),
-      items: newItems,
+        ...(prev || {}),
+        items: newItems,
     }));
-  }
+  };
 
   const handleAddItem = (item) => {
     const newItems = equipment?.items ? [...equipment.items] : [];
-    const existingItemIndex = newItems.findIndex(existingItem =>
-      isSameItem(existingItem, item) &&
-      existingItem.itemType === (item.itemType || 'weapon') &&
-      !existingItem.uniqueId // Только для обычных предметов без uniqueId
-    );
+    const existingItemIndex = newItems.findIndex(existingItem => (existingItem.Name || existingItem.Название || existingItem.name) === (item.Name || item.Название || item.name));
 
     if (existingItemIndex > -1) {
-      newItems[existingItemIndex].quantity += 1;
+        newItems[existingItemIndex].quantity += 1;
     } else {
-      // Убеждаемся, что у предмета есть itemType
-      const itemWithType = {
-        ...item,
-        itemType: item.itemType || 'weapon',
-        quantity: 1
-      };
-      newItems.push(itemWithType);
+        const itemWithType = {
+          ...item,
+          itemType: item.itemType || 'weapon',
+          quantity: 1
+        };
+        newItems.push(itemWithType);
     }
     updateInventoryItems(newItems);
   };
-
-
 
   const getSlotsForArea = (area) => {
     const slots = [];
@@ -202,83 +178,65 @@ const InventoryScreen = () => {
     if (area.includes('Голова')) slots.push('head');
     if (area.includes('Тело')) slots.push('body');
     if (area.includes('Руки') || area.includes('Рука')) {
-      slots.push('leftArm', 'rightArm');
+        slots.push('leftArm', 'rightArm');
     }
     if (area.includes('Ноги') || area.includes('Нога')) {
-      slots.push('leftLeg', 'rightLeg');
+        slots.push('leftLeg', 'rightLeg');
     }
     return slots;
   };
 
   const handleEquipWeapon = (weaponToEquip) => {
-    // Убеждаемся, что у оружия есть itemType
     const weaponWithType = {
       ...weaponToEquip,
       itemType: weaponToEquip.itemType || 'weapon'
     };
-
-    // Проверяем, является ли это модифицированным оружием
+    
     const isModified = weaponToEquip.uniqueId && weaponToEquip.uniqueId.startsWith('modified-');
     const displayWeapon = weaponToEquip;
-
-    const itemId = getItemId(displayWeapon);
-
-    // Проверяем количество этого конкретного предмета в инвентаре
-    const inventoryItem = equipment.items.find(i => getItemId(i) === itemId);
-    const totalOwned = inventoryItem?.quantity || 0;
-
-    // Подсчитываем уже экипированные предметы с таким же названием
-    const alreadyEquippedCount = equippedWeapons.filter(w => {
-      if (!w) return false;
-      const equippedId = getItemId(w);
-
-      // Для модифицированного оружия проверяем uniqueId
-      if (isModified) {
-        return w.uniqueId === weaponToEquip.uniqueId;
-      } else {
-        // Для обычного оружия сравниваем по ID и проверяем что оно не модифицированное
-        return equippedId === itemId &&
-          (!w.uniqueId || !w.uniqueId.startsWith('modified-'));
-      }
-    }).length;
+    const itemName = displayWeapon.Name || displayWeapon.Название || displayWeapon.name;
+    
+    const totalOwned = equipment.items.find(i => (i.Name || i.Название || i.name) === itemName)?.quantity || 0;
+    const alreadyEquippedCount = equippedWeapons.filter(w => w && (w.Name || w.Название || w.name) === itemName).length;
 
     if (totalOwned <= alreadyEquippedCount) {
-      Alert.alert("Ошибка", "Нет доступных предметов для экипировки.");
-      return;
+        Alert.alert("Ошибка", "Нет доступных предметов для экипировки.");
+        return;
     }
 
     const freeSlotIndex = equippedWeapons.findIndex(w => w === null);
-
+    
     const equipAction = (index) => {
-      setEquippedWeapons(prev => {
-        const newEquipped = [...prev];
-        // Создаем уникальный идентификатор для экипированного оружия
-        const weaponToEquip = {
-          ...displayWeapon,
-          itemType: 'weapon',
-          // Если это модифицированное оружие, сохраняем его uniqueId
-          // Иначе создаем новый для отслеживания этого конкретного экземпляра
-          uniqueId: isModified ? weaponToEquip.uniqueId : `equipped-${itemName}-${Date.now()}-${index}`
-        };
-        newEquipped[index] = weaponToEquip;
-        return newEquipped;
-      });
-
-      // НЕ уменьшаем количество в инвентаре - просто экипируем
-      // Количество будет правильно подсчитано в displayItems через equippedCount
+        setEquippedWeapons(prev => {
+            const newEquipped = [...prev];
+            const weaponToEquip = {
+              ...displayWeapon,
+              itemType: 'weapon'
+            };
+            newEquipped[index] = weaponToEquip;
+            return newEquipped;
+        });
+        
+        const newItems = equipment?.items ? [...equipment.items] : [];
+        const itemIndex = newItems.findIndex(i => (i.Name || i.Название || i.name) === itemName);
+        
+        if (itemIndex !== -1) {
+            newItems[itemIndex].quantity -= 1;
+            if (newItems[itemIndex].quantity <= 0) {
+                newItems.splice(itemIndex, 1);
+            }
+            updateInventoryItems(newItems);
+        }
     };
 
     if (freeSlotIndex !== -1) {
-      equipAction(freeSlotIndex);
+        equipAction(freeSlotIndex);
     } else {
-      // Используем confirm для веб-версии и Alert.alert для мобильной
       if (typeof window !== 'undefined' && window.confirm) {
-        // Веб-версия - просто заменяем первое оружие
         if (window.confirm("Заменить оружие 1?")) {
           equipAction(0);
         }
       } else {
-        // Мобильная версия
         Alert.alert(
           "Заменить оружие", "Какое оружие вы хотите заменить?",
           [
@@ -293,120 +251,116 @@ const InventoryScreen = () => {
 
   const handleUnequipWeapon = (weapon, slot) => {
     setEquippedWeapons(prev => {
-      const newEquipped = [...prev];
-      if (newEquipped[slot] && (newEquipped[slot].uniqueId === weapon.uniqueId || isSameItem(newEquipped[slot], weapon))) {
-        // Проверяем, является ли это модифицированным оружием
-        // Если у оружия есть uniqueId, начинающийся с 'modified-', то это модифицированное оружие
-        const isModified = newEquipped[slot].uniqueId && newEquipped[slot].uniqueId.startsWith('modified-');
-
-        // Для модифицированного оружия добавляем его обратно в инвентарь как отдельный предмет
-        if (isModified) {
-          const newItems = equipment?.items ? [...equipment.items] : [];
-          const weaponToAdd = {
-            ...newEquipped[slot],
-            quantity: 1,
-            itemType: 'weapon',
-            uniqueId: `modified-${Date.now()}-${Math.random()}`
-          };
-          newItems.push(weaponToAdd);
-          updateInventoryItems(newItems);
+        const newEquipped = [...prev];
+        if (newEquipped[slot] && (newEquipped[slot].uniqueId === weapon.uniqueId || (newEquipped[slot].Name || newEquipped[slot].Название || newEquipped[slot].name) === (weapon.Name || weapon.Название || weapon.name))) {
+            const isModified = newEquipped[slot].uniqueId && newEquipped[slot].uniqueId.startsWith('modified-');
+            const newItems = equipment?.items ? [...equipment.items] : [];
+            
+            if (isModified) {
+              const weaponToAdd = {
+                ...newEquipped[slot],
+                quantity: 1,
+                itemType: 'weapon',
+                uniqueId: `modified-${Date.now()}-${Math.random()}`
+              };
+              newItems.push(weaponToAdd);
+            } else {
+              const originalWeaponIndex = newItems.findIndex(item => 
+                (item.Name || item.Название || item.name) === (newEquipped[slot].Name || newEquipped[slot].Название || newEquipped[slot].name) && 
+                item.itemType === 'weapon' &&
+                (!item.uniqueId || !item.uniqueId.startsWith('modified-'))
+              );
+              if (originalWeaponIndex !== -1) {
+                newItems[originalWeaponIndex].quantity += 1;
+              } else {
+                const weaponToAdd = {
+                  ...newEquipped[slot],
+                  quantity: 1,
+                  itemType: 'weapon'
+                };
+                newItems.push(weaponToAdd);
+              }
+            }
+            
+            updateInventoryItems(newItems);
+            newEquipped[slot] = null;
         }
-        // Для обычного оружия ничего не делаем - оно останется в инвентаре
-
-        newEquipped[slot] = null;
-
-
-      }
-      return newEquipped;
+        return newEquipped;
     });
   };
 
   const handleEquipArmor = (itemToEquip) => {
-    const { clothingType, protected_area } = itemToEquip;
+    const { protected_area } = itemToEquip;
     const slotsToOccupy = getSlotsForArea(protected_area);
-
-
-
     const currentEquipped = equippedArmor;
     const itemsToUnequip = new Set();
 
-    // Определяем тип предмета для правильной логики
     const itemType = itemToEquip.itemType;
     const itemClothingType = itemToEquip.clothingType;
 
     if (itemType === 'clothing') {
-      // Для одежды типа "suit" не снимаем броню, только другую одежду
-      if (itemClothingType === 'suit') {
-        slotsToOccupy.forEach(slot => {
-          if (currentEquipped[slot].clothing) itemsToUnequip.add(currentEquipped[slot].clothing);
-          if (currentEquipped[slot].armor?.clothingType === 'outfit') itemsToUnequip.add(currentEquipped[slot].armor);
-        });
-      } else {
-        // Для обычной одежды снимаем и одежду, и броню
-        slotsToOccupy.forEach(slot => {
-          if (currentEquipped[slot].clothing) itemsToUnequip.add(currentEquipped[slot].clothing);
-          if (currentEquipped[slot].armor) itemsToUnequip.add(currentEquipped[slot].armor);
-        });
-      }
+        if (itemClothingType === 'suit') {
+            slotsToOccupy.forEach(slot => {
+                if (currentEquipped[slot].clothing) itemsToUnequip.add(currentEquipped[slot].clothing);
+                if (currentEquipped[slot].armor?.clothingType === 'outfit') itemsToUnequip.add(currentEquipped[slot].armor);
+            });
+        } else {
+            slotsToOccupy.forEach(slot => {
+                if (currentEquipped[slot].clothing) itemsToUnequip.add(currentEquipped[slot].clothing);
+                if (currentEquipped[slot].armor) itemsToUnequip.add(currentEquipped[slot].armor);
+            });
+        }
     } else if (itemType === 'armor') {
-      // Для брони снимаем только другую броню, но не одежду типа "suit"
-      slotsToOccupy.forEach(slot => {
-        if (currentEquipped[slot].armor) itemsToUnequip.add(currentEquipped[slot].armor);
-      });
+        slotsToOccupy.forEach(slot => {
+            if (currentEquipped[slot].armor) itemsToUnequip.add(currentEquipped[slot].armor);
+        });
     } else if (itemType === 'outfit') {
-      // Для костюмов снимаем всё
-      slotsToOccupy.forEach(slot => {
-        if (currentEquipped[slot].clothing) itemsToUnequip.add(currentEquipped[slot].clothing);
-        if (currentEquipped[slot].armor) itemsToUnequip.add(currentEquipped[slot].armor);
-      });
+        slotsToOccupy.forEach(slot => {
+            if (currentEquipped[slot].clothing) itemsToUnequip.add(currentEquipped[slot].clothing);
+            if (currentEquipped[slot].armor) itemsToUnequip.add(currentEquipped[slot].armor);
+        });
     }
 
     const performEquip = () => {
-      const finalEquipped = JSON.parse(JSON.stringify(currentEquipped));
-
-      // Сначала снимаем предметы, которые нужно заменить
-      itemsToUnequip.forEach(item => {
-        const itemNameToRemove = getItemDisplayName(item);
-        const itemSlots = getSlotsForArea(item.protected_area);
-        itemSlots.forEach(slot => {
-          if (getItemDisplayName(finalEquipped[slot].clothing) === itemNameToRemove) {
-            finalEquipped[slot].clothing = null;
-          }
-          if (getItemDisplayName(finalEquipped[slot].armor) === itemNameToRemove) {
-            finalEquipped[slot].armor = null;
-          }
+        const finalEquipped = JSON.parse(JSON.stringify(currentEquipped));
+        itemsToUnequip.forEach(item => {
+            const itemNameToRemove = item.Name || item.Название || item.name;
+            const itemSlots = getSlotsForArea(item.protected_area);
+            itemSlots.forEach(slot => {
+                if (finalEquipped[slot].clothing?.name === itemNameToRemove || finalEquipped[slot].clothing?.Название === itemNameToRemove) {
+                    finalEquipped[slot].clothing = null;
+                }
+                if (finalEquipped[slot].armor?.name === itemNameToRemove || finalEquipped[slot].armor?.Название === itemNameToRemove) {
+                    finalEquipped[slot].armor = null;
+                }
+            });
         });
-      });
 
-      // Затем надеваем новый предмет
-      const targetSlotType = (itemToEquip.itemType === 'clothing') ? 'clothing' : 'armor';
-      slotsToOccupy.forEach(slot => {
-        finalEquipped[slot][targetSlotType] = itemToEquip;
-      });
+        const targetSlotType = (itemToEquip.itemType === 'clothing') ? 'clothing' : 'armor';
+        slotsToOccupy.forEach(slot => {
+            finalEquipped[slot][targetSlotType] = itemToEquip;
+        });
 
-      setEquippedArmor(finalEquipped);
+        setEquippedArmor(finalEquipped);
     };
 
     if (itemsToUnequip.size > 0) {
-      // Используем confirm для веб-версии и Alert.alert для мобильной
-      if (typeof window !== 'undefined' && window.confirm) {
-        // Веб-версия
-        if (window.confirm("Надетые предметы будут сняты, чтобы освободить место. Продолжить?")) {
-          performEquip();
+        if (typeof window !== 'undefined' && window.confirm) {
+            if (window.confirm("Надетые предметы будут сняты, чтобы освободить место. Продолжить?")) {
+                performEquip();
+            }
+        } else {
+            Alert.alert(
+                "Замена экипировки", 
+                "Надетые предметы будут сняты, чтобы освободить место. Продолжить?", 
+                [
+                    { text: "Отмена", style: "cancel" },
+                    { text: "Да", onPress: performEquip },
+                ]
+            );
         }
-      } else {
-        // Мобильная версия
-        Alert.alert(
-          "Замена экипировки",
-          "Надетые предметы будут сняты, чтобы освободить место. Продолжить?",
-          [
-            { text: "Отмена", style: "cancel" },
-            { text: "Да", onPress: performEquip },
-          ]
-        );
-      }
     } else {
-      performEquip();
+        performEquip();
     }
   };
 
@@ -414,212 +368,169 @@ const InventoryScreen = () => {
     const { protected_area, clothingType } = itemToUnequip;
     const slotsToClear = getSlotsForArea(protected_area);
 
-
-
     setEquippedArmor(prevEquipped => {
-      const newEquipped = JSON.parse(JSON.stringify(prevEquipped));
-      slotsToClear.forEach(slot => {
-        // Определяем, какой тип предмета снимаем
-        const itemType = itemToUnequip.itemType;
-
-        if (itemType === 'clothing') {
-          if (newEquipped[slot].clothing && isSameItem(newEquipped[slot].clothing, itemToUnequip)) {
-            newEquipped[slot].clothing = null;
-          }
-        } else if (itemType === 'armor') {
-          if (newEquipped[slot].armor && isSameItem(newEquipped[slot].armor, itemToUnequip)) {
-            newEquipped[slot].armor = null;
-          }
-        } else if (itemType === 'outfit') {
-          // Для костюмов снимаем и одежду, и броню
-          if (newEquipped[slot].clothing && isSameItem(newEquipped[slot].clothing, itemToUnequip)) {
-            newEquipped[slot].clothing = null;
-          }
-          if (newEquipped[slot].armor && isSameItem(newEquipped[slot].armor, itemToUnequip)) {
-            newEquipped[slot].armor = null;
-          }
-        }
-      });
-      return newEquipped;
+        const newEquipped = JSON.parse(JSON.stringify(prevEquipped));
+        slotsToClear.forEach(slot => {
+            const itemType = itemToUnequip.itemType;
+            if (itemType === 'clothing') {
+                if (newEquipped[slot].clothing && (newEquipped[slot].clothing.Name || newEquipped[slot].clothing.Название || newEquipped[slot].clothing.name) === (itemToUnequip.Name || itemToUnequip.Название || itemToUnequip.name)) {
+                    newEquipped[slot].clothing = null;
+                }
+            } else if (itemType === 'armor') {
+                if (newEquipped[slot].armor && (newEquipped[slot].armor.Name || newEquipped[slot].armor.Название || newEquipped[slot].armor.name) === (itemToUnequip.Name || itemToUnequip.Название || itemToUnequip.name)) {
+                    newEquipped[slot].armor = null;
+                }
+            } else if (itemType === 'outfit') {
+                if (newEquipped[slot].clothing && (newEquipped[slot].clothing.Name || newEquipped[slot].clothing.Название || newEquipped[slot].clothing.name) === (itemToUnequip.Name || itemToUnequip.Название || itemToUnequip.name)) {
+                    newEquipped[slot].clothing = null;
+                }
+                if (newEquipped[slot].armor && (newEquipped[slot].armor.Name || newEquipped[slot].armor.Название || newEquipped[slot].armor.name) === (itemToUnequip.Name || itemToUnequip.Название || itemToUnequip.name)) {
+                    newEquipped[slot].armor = null;
+                }
+            }
+        });
+        return newEquipped;
     });
   };
-
+  
   const displayItems = useMemo(() => {
     if (!equipment?.items) return [];
 
     const equippedItemsList = [];
-    const processedItemNames = new Set();
+    const processedItemNames = new Set(); 
 
     (equippedWeapons || []).forEach((w, i) => {
-      if (w) {
-        // Убеждаемся, что у экипированного оружия есть itemType
-        const weaponWithType = {
-          ...w,
-          itemType: w.itemType || 'weapon'
-        };
-
-        // Получаем модифицированную версию оружия, если она есть
-        const modifiedWeapon = getModifiedItem(weaponWithType);
-        const displayWeapon = modifiedWeapon || w;
-
-        const equippedWeapon = {
-          ...displayWeapon,
-          itemType: w.itemType || 'weapon',
-          isEquipped: true,
-          quantity: 1,
-          slot: i,
-          // Сохраняем оригинальный uniqueId если он есть, иначе создаем новый
-          uniqueId: w.uniqueId || `weapon-${getItemDisplayName(w)}-${i}`
-        };
-        equippedItemsList.push(equippedWeapon);
-      }
-    });
-
-    // Собираем все экипированные предметы брони и одежды
-    const equippedArmorItems = new Map(); // itemName -> { item, count, type }
-
-    Object.entries(equippedArmor).forEach(([slotKey, slotData]) => {
-      const processItem = (item, type) => {
-        if (!item) return;
-
-        const itemName = getItemDisplayName(item);
-
-        if (equippedArmorItems.has(itemName)) {
-          // Если предмет уже есть, увеличиваем счетчик
-          const existing = equippedArmorItems.get(itemName);
-          existing.count++;
-        } else {
-          // Добавляем новый предмет
-          equippedArmorItems.set(itemName, {
-            item: {
-              ...item,
-              itemType: item.itemType || type,
-              isEquipped: true,
-              quantity: 1,
-              slot: slotKey,
-              uniqueId: `${type}-${itemName}`
-            },
-            count: 1,
-            type: type
-          });
+        if (w) {
+            const weaponWithType = {
+              ...w,
+              itemType: w.itemType || 'weapon'
+            };
+            const modifiedWeapon = getModifiedItem(weaponWithType);
+            const displayWeapon = modifiedWeapon || w;
+            
+            const equippedWeapon = {
+              ...displayWeapon,
+              itemType: w.itemType || 'weapon',
+              isEquipped: true, 
+              quantity: 1, 
+              slot: i, 
+              uniqueId: `weapon-${w.Name || w.Название || w.name}-${i}`
+            };
+            equippedItemsList.push(equippedWeapon);
         }
-      };
-
-      processItem(slotData.clothing, 'clothing');
-      processItem(slotData.armor, 'armor');
     });
 
-    // Добавляем экипированные предметы в список
-    equippedArmorItems.forEach(({ item, count, type }) => {
-      // Получаем модифицированную версию предмета, если она есть
-      const itemWithType = {
-        ...item,
-        itemType: item.itemType || type
-      };
-      const modifiedItem = getModifiedItem(itemWithType);
-      const displayItem = modifiedItem || item;
+    const equippedArmorItems = new Map(); 
+    Object.entries(equippedArmor).forEach(([slotKey, slotData]) => {
+        const processItem = (item, type) => {
+            if (!item) return;
 
-      equippedItemsList.push({
-        ...displayItem,
-        quantity: count,
-        uniqueId: `${type}-${getItemDisplayName(item)}`
-      });
+            const itemName = item.Name || item.Название || item.name;
+            if (equippedArmorItems.has(itemName)) {
+                const existing = equippedArmorItems.get(itemName);
+                existing.count++;
+            } else {
+                equippedArmorItems.set(itemName, {
+                    item: { 
+                        ...item, 
+                        itemType: item.itemType || type,
+                        isEquipped: true, 
+                        quantity: 1, 
+                        slot: slotKey, 
+                        uniqueId: `${type}-${itemName}` 
+                    },
+                    count: 1,
+                    type: type
+                });
+            }
+        };
+
+        processItem(slotData.clothing, 'clothing');
+        processItem(slotData.armor, 'armor');
+    });
+
+    equippedArmorItems.forEach(({ item, count, type }) => {
+        const itemWithType = {
+          ...item,
+          itemType: item.itemType || type
+        };
+        const modifiedItem = getModifiedItem(itemWithType);
+        const displayItem = modifiedItem || item;
+        
+        equippedItemsList.push({
+            ...displayItem,
+            quantity: count,
+            uniqueId: `${type}-${item.Name || item.Название || item.name}`
+        });
     });
 
     const inventoryItemsList = (equipment.items || [])
-      .map(item => {
-        const itemName = getItemDisplayName(item);
+        .map(item => {
+            const itemName = item.Name || item.Название || item.name;
+            const isModified = item.uniqueId && item.uniqueId.startsWith('modified-');
+            const displayItem = item;
+            const equippedCount = equippedItemsList.filter(equippedItem => {
+                const equippedName = equippedItem.Name || equippedItem.Название || equippedItem.name;
+                if (isModified) {
+                  return equippedName === itemName;
+                } else {
+                  return equippedName === itemName && (!equippedItem.uniqueId || !equippedItem.uniqueId.startsWith('modified-'));
+                }
+            }).length;
+            const remainingQuantity = item.quantity - equippedCount;
 
-        // Проверяем, является ли это модифицированным оружием
-        // Если у предмета есть uniqueId, начинающийся с 'modified-', то это модифицированное оружие
-        const isModified = item.uniqueId && item.uniqueId.startsWith('modified-');
+            if (remainingQuantity > 0) {
+                return {
+                    ...displayItem,
+                    itemType: item.itemType || 'weapon',
+                    quantity: remainingQuantity,
+                    isEquipped: false,
+                    uniqueId: isModified ? item.uniqueId || `inv-modified-${itemName}` : `inv-stack-${itemName}`
+                };
+            }
+            return null;
+        })
+        .filter(Boolean);
 
-        // Используем сам предмет как displayItem
-        const displayItem = item;
-
-        // Подсчитываем экипированные предметы
-        const equippedCount = equippedItemsList.filter(equippedItem => {
-          const equippedName = equippedItem.Название || equippedItem.name;
-          const itemName = displayItem.Название || displayItem.name;
-
-          // Для модифицированного оружия в инвентаре сравниваем точно по uniqueId
-          if (isModified) {
-            return equippedItem.uniqueId === item.uniqueId;
-          } else {
-            // Для обычного оружия в инвентаре проверяем совпадение названий
-            // и что экипированное оружие не является модифицированным (не имеет uniqueId начинающийся с 'modified-')
-            return equippedName === itemName &&
-              equippedItem.itemType === item.itemType &&
-              (!equippedItem.uniqueId || !equippedItem.uniqueId.startsWith('modified-'));
-          }
-        }).length;
-
-
-
-        const remainingQuantity = item.quantity - equippedCount;
-
-        // Отладочная информация убрана - система работает корректно
-
-        if (remainingQuantity > 0) {
-          return {
-            ...displayItem,
-            itemType: item.itemType || 'weapon',
-            quantity: remainingQuantity,
-            isEquipped: false,
-            uniqueId: isModified ? item.uniqueId || `inv-modified-${itemName}` : `inv-stack-${itemName}`
-          };
-        }
-        return null;
-      })
-      .filter(Boolean);
-
-    const result = [...equippedItemsList, ...inventoryItemsList];
-
-    return result;
+    return [...equippedItemsList, ...inventoryItemsList];
   }, [equipment, equippedWeapons, equippedArmor, getModifiedItem]);
 
-  const renderTableHeader = () => {
-    return (
-      <View style={styles.tableHeader}>
-        <Text style={[styles.headerText, { flex: 0.7 }]}>ПРЕДМЕТ</Text>
-        <Text style={[styles.headerText, { flex: 0.3, textAlign: 'center' }]}>ДЕЙСТВИЕ</Text>
-      </View>
-    );
-  };
+  const renderTableHeader = () => (
+    <View style={styles.tableHeader}>
+      <Text style={[styles.headerText, { flex: 0.7 }]}>ПРЕДМЕТ</Text>
+      <Text style={[styles.headerText, { flex: 0.3, textAlign: 'center' }]}>ДЕЙСТВИЕ</Text>
+    </View>
+  );
 
   const renderItem = ({ item }) => {
-    // Убеждаемся, что у предмета есть itemType
     const itemWithType = {
       ...item,
       itemType: item.itemType || 'weapon'
     };
-
-    // Получаем модифицированную версию предмета, если она есть
     const modifiedItem = getModifiedItem(itemWithType);
     const displayItem = modifiedItem || item;
-
-    const itemName = getItemDisplayName(displayItem);
+    const itemName = displayItem.Name || displayItem.Название || displayItem.name || 'Неизвестный предмет';
     const isEquippable = item.itemType === 'weapon' || item.itemType === 'armor' || item.itemType === 'clothing';
     const isChem = item.itemType === 'chem';
 
     const handleActionPress = () => {
-      if (item.isEquipped) {
-        if (item.itemType === 'weapon') {
-          handleUnequipWeapon(item, item.slot);
+        if (item.isEquipped) {
+            if (item.itemType === 'weapon') {
+                handleUnequipWeapon(item, item.slot);
+            } else {
+                handleUnequipArmor(item);
+            }
         } else {
-          handleUnequipArmor(item);
+            if (item.itemType === 'weapon') {
+                handleEquipWeapon(item);
+            } else {
+                handleEquipArmor(item);
+            }
         }
-      } else {
-        if (item.itemType === 'weapon') {
-          handleEquipWeapon(item);
-        } else {
-          handleEquipArmor(item);
-        }
-      }
     };
-
-    const price = parseFloat(displayItem.Цена !== undefined ? displayItem.Цена : displayItem.price) || 0;
-    const weight = parseFloat(String(displayItem.Вес !== undefined ? displayItem.Вес : displayItem.weight).replace(',', '.')) || 0;
+    
+    const price = parseFloat(displayItem.Cost !== undefined ? displayItem.Cost : displayItem.Цена !== undefined ? displayItem.Цена : displayItem.price) || 0;
+    const weight = parseFloat(String(displayItem.Weight !== undefined ? displayItem.Weight : displayItem.Вес !== undefined ? displayItem.Вес : displayItem.weight).replace(',', '.')) || 0;
 
     return (
       <View style={styles.tableRow}>
@@ -630,24 +541,24 @@ const InventoryScreen = () => {
         </View>
         <View style={styles.actionContainer}>
           {isEquippable && (
-            <TouchableOpacity
-              style={[styles.actionButton, item.isEquipped ? styles.unequipButton : {}]}
-              onPress={handleActionPress}>
-              <Text style={styles.actionButtonText}>{item.isEquipped ? '↓ Снять' : '↑ Надеть'}</Text>
-            </TouchableOpacity>
+              <TouchableOpacity 
+                  style={[styles.actionButton, item.isEquipped ? styles.unequipButton : {}]} 
+                  onPress={handleActionPress}>
+                  <Text style={styles.actionButtonText}>{item.isEquipped ? '↓ Снять' : '↑ Надеть'}</Text>
+              </TouchableOpacity>
           )}
 
           {isChem && !item.isEquipped && (
-            <TouchableOpacity
-              style={[styles.actionButton, styles.applyButton]}
-              onPress={() => handleApplyChem(item)}>
-              <Text style={styles.actionButtonText}>Применить</Text>
-            </TouchableOpacity>
+              <TouchableOpacity 
+                  style={[styles.actionButton, styles.applyButton]} 
+                  onPress={() => handleApplyChem(item)}>
+                  <Text style={styles.actionButtonText}>Применить</Text>
+              </TouchableOpacity>
           )}
           {!item.isEquipped && (
-            <TouchableOpacity style={[styles.actionButton, styles.sellButton]} onPress={() => handleSellItem(item)}>
-              <Text style={styles.actionButtonText}>Продать</Text>
-            </TouchableOpacity>
+              <TouchableOpacity style={[styles.actionButton, styles.sellButton]} onPress={() => handleSellItem(item)}>
+                  <Text style={styles.actionButtonText}>Продать</Text>
+              </TouchableOpacity>
           )}
         </View>
         <View style={styles.itemSubRow}>
@@ -667,101 +578,79 @@ const InventoryScreen = () => {
 
   const totalWeight = useMemo(() => {
     let total = 0;
-
-    // Вес предметов в инвентаре
     if (equipment?.items) {
       total += equipment.items.reduce((acc, item) => {
-        // Получаем модифицированную версию предмета, если она есть
         const itemWithType = {
           ...item,
           itemType: item.itemType || 'weapon'
         };
         const modifiedItem = getModifiedItem(itemWithType);
         const displayItem = modifiedItem || item;
-
-        const weight = parseFloat(String(displayItem.Вес !== undefined ? displayItem.Вес : displayItem.weight).replace(',', '.')) || 0;
+        const weight = parseFloat(String(displayItem.Weight !== undefined ? displayItem.Weight : displayItem.Вес !== undefined ? displayItem.Вес : displayItem.weight).replace(',', '.')) || 0;
         return acc + (weight * item.quantity);
       }, 0);
     }
-
-    // Вес экипированного оружия
     equippedWeapons.forEach(weapon => {
       if (weapon) {
-        // Получаем модифицированную версию оружия, если она есть
         const weaponWithType = {
           ...weapon,
           itemType: weapon.itemType || 'weapon'
         };
         const modifiedWeapon = getModifiedItem(weaponWithType);
         const displayWeapon = modifiedWeapon || weapon;
-
-        const weight = parseFloat(String(displayWeapon.Вес !== undefined ? displayWeapon.Вес : displayWeapon.weight).replace(',', '.')) || 0;
+        const weight = parseFloat(String(displayWeapon.Weight !== undefined ? displayWeapon.Weight : displayWeapon.Вес !== undefined ? displayWeapon.Вес : displayWeapon.weight).replace(',', '.')) || 0;
         total += weight;
       }
     });
-
-    // Вес экипированной брони и одежды
     Object.values(equippedArmor).forEach(slotData => {
       if (slotData.armor) {
-        const weight = parseFloat(String(slotData.armor.Вес !== undefined ? slotData.armor.Вес : slotData.armor.weight).replace(',', '.')) || 0;
+        const weight = parseFloat(String(slotData.armor.Weight !== undefined ? slotData.armor.Weight : slotData.armor.Вес !== undefined ? slotData.armor.Вес : slotData.armor.weight).replace(',', '.')) || 0;
         total += weight;
       }
       if (slotData.clothing) {
-        const weight = parseFloat(String(slotData.clothing.Вес !== undefined ? slotData.clothing.Вес : slotData.clothing.weight).replace(',', '.')) || 0;
+        const weight = parseFloat(String(slotData.clothing.Weight !== undefined ? slotData.clothing.Weight : slotData.clothing.Вес !== undefined ? slotData.clothing.Вес : slotData.clothing.weight).replace(',', '.')) || 0;
         total += weight;
       }
     });
-
     return Number(total.toFixed(3));
   }, [equipment, equippedWeapons, equippedArmor, getModifiedItem]);
-
+  
   const totalPrice = useMemo(() => {
     let total = 0;
-
-    // Цена предметов в инвентаре
     if (equipment?.items) {
       total += equipment.items.reduce((acc, item) => {
-        // Получаем модифицированную версию предмета, если она есть
         const itemWithType = {
           ...item,
           itemType: item.itemType || 'weapon'
         };
         const modifiedItem = getModifiedItem(itemWithType);
         const displayItem = modifiedItem || item;
-
-        const price = parseFloat(displayItem.Цена !== undefined ? displayItem.Цена : displayItem.price) || 0;
+        const price = parseFloat(displayItem.Cost !== undefined ? displayItem.Cost : displayItem.Цена !== undefined ? displayItem.Цена : displayItem.price) || 0;
         return acc + (price * item.quantity);
       }, 0);
     }
-
-    // Цена экипированного оружия
     equippedWeapons.forEach(weapon => {
       if (weapon) {
-        // Получаем модифицированную версию оружия, если она есть
         const weaponWithType = {
           ...weapon,
           itemType: weapon.itemType || 'weapon'
         };
         const modifiedWeapon = getModifiedItem(weaponWithType);
         const displayWeapon = modifiedWeapon || weapon;
-
-        const price = parseFloat(displayWeapon.Цена !== undefined ? displayWeapon.Цена : displayWeapon.price) || 0;
+        const price = parseFloat(displayWeapon.Cost !== undefined ? displayWeapon.Cost : displayWeapon.Цена !== undefined ? displayWeapon.Цена : displayWeapon.price) || 0;
         total += price;
       }
     });
-
-    // Цена экипированной брони и одежды
     Object.values(equippedArmor).forEach(slotData => {
       if (slotData.armor) {
-        const price = parseFloat(slotData.armor.Цена !== undefined ? slotData.armor.Цена : slotData.armor.price) || 0;
+        const price = parseFloat(slotData.armor.Cost !== undefined ? slotData.armor.Cost : slotData.armor.Цена !== undefined ? slotData.armor.Цена : slotData.armor.price) || 0;
         total += price;
       }
       if (slotData.clothing) {
-        const price = parseFloat(slotData.clothing.Цена !== undefined ? slotData.clothing.Цена : slotData.clothing.price) || 0;
+        const price = parseFloat(slotData.clothing.Cost !== undefined ? slotData.clothing.Cost : slotData.clothing.Цена !== undefined ? slotData.clothing.Цена : slotData.clothing.price) || 0;
         total += price;
       }
     });
-
     return total;
   }, [equipment, equippedWeapons, equippedArmor, getModifiedItem]);
 
@@ -773,7 +662,7 @@ const InventoryScreen = () => {
     >
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.container}>
-          <CapsSection
+          <CapsSection 
             caps={caps}
             onAdd={() => handleOpenCapsModal('add')}
             onSubtract={() => handleOpenCapsModal('subtract')}
@@ -783,7 +672,7 @@ const InventoryScreen = () => {
             <FlatList
               data={displayItems}
               renderItem={renderItem}
-              keyExtractor={(item, index) => item.uniqueId || `${getItemDisplayName(item)}-${index}`}
+              keyExtractor={(item, index) => item.uniqueId || `${item.Name || item.Название || item.name}-${index}`}
               style={styles.list}
               ListEmptyComponent={<Text style={styles.emptyListText}>Инвентарь пуст</Text>}
               ListFooterComponent={renderFooter}
@@ -797,7 +686,7 @@ const InventoryScreen = () => {
         <AddWeaponModal
           visible={isAddWeaponModalVisible}
           onClose={() => setIsAddWeaponModalVisible(false)}
-          weapons={[...allLightWeapons, ...allClothes.clothes.flatMap(category => category.be), ...allArmor.armor.flatMap(category => category.items), ...allChems]}
+          weapons={[...allLightWeapons, ...allClothes.clothes.flatMap(category => category.items), ...allArmor.armor.flatMap(category => category.items), ...allChems]}
           onSelectWeapon={handleAddItem}
         />
         <CapsModal
@@ -807,28 +696,27 @@ const InventoryScreen = () => {
           operationType={capsOperationType}
         />
         <SellItemModal
-          visible={isSellModalVisible}
-          onClose={() => setIsSellModalVisible(false)}
-          item={selectedItemForSale}
-          onConfirmSale={handleConfirmSale}
+            visible={isSellModalVisible}
+            onClose={() => setIsSellModalVisible(false)}
+            item={selectedItemForSale}
+            onConfirmSale={handleConfirmSale}
         />
         <AddItemModal
           visible={isAddItemModalVisible}
           onClose={() => setAddItemModalVisible(false)}
           onSelectItem={handleAddItem}
         />
-
       </SafeAreaView>
     </ImageBackground>
   );
 };
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-    backgroundColor: 'transparent'
+  safeArea: { 
+    flex: 1, 
+    backgroundColor: 'transparent' 
   },
-  background: {
+  background: { 
     flex: 1,
     width: '100%',
     height: '100%'
@@ -891,7 +779,7 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   tableRow: {
-    flexDirection: 'column',
+    flexDirection: 'column', 
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderBottomWidth: 1,
@@ -899,32 +787,32 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
     borderStyle: 'dashed',
   },
-  mainRowContent: {
+  mainRowContent: { 
     flexDirection: 'row',
     alignItems: 'center',
-    marginBottom: 8,
+    marginBottom: 8, 
   },
-  itemNameContainer: {
+  itemNameContainer: { 
     flex: 0.7,
   },
   itemNameText: {
     fontSize: 16,
     fontWeight: 'bold',
     color: '#000',
-    flexWrap: 'wrap',
+    flexWrap: 'wrap', 
   },
   equippedItemText: {
-    fontStyle: 'italic',
-    fontWeight: 'bold',
-    color: '#005a9c',
+      fontStyle: 'italic',
+      fontWeight: 'bold',
+      color: '#005a9c',
   },
-  itemSubRow: {
+  itemSubRow: { 
     flexDirection: 'row',
   },
   itemSubText: {
     fontSize: 12,
     color: '#666',
-    marginRight: 15,
+    marginRight: 15, 
   },
   actionContainer: {
     flexDirection: 'row',
@@ -948,9 +836,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#28a745',
   },
   unequipButton: {
-    backgroundColor: '#ffc107',
+      backgroundColor: '#ffc107',
   },
-
   actionButtonText: {
     color: '#fff',
     fontSize: 12,
@@ -988,4 +875,4 @@ const styles = StyleSheet.create({
   }
 });
 
-export default InventoryScreen; 
+export default InventoryScreen;
